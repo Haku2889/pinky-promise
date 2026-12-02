@@ -6,3 +6,7 @@ A short pixel-art horror game about a broken pinky promise.
 
 You need a computer with a keyboard (arrow keys or WASD to walk, Z to talk and pick things up, I for your bag),
 and the sound on.
+
+## Credits
+
+Music: "Shop" and "Snowdin Town" from UNDERTALE, by Toby Fox.

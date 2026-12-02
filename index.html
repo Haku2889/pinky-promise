@@ -1,0 +1,238 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Pinky Promise</title>
+<meta name="description" content="A short pixel-art horror game about a broken pinky promise. Play it in your browser with a keyboard.">
+<link rel="icon" type="image/png" href="favicon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DotGothic16&display=swap">
+<style>
+/* One dark screen, like the game itself: ink-black ground, pale text, and the red string as the only accent. */
+:root {
+  --ground: #0c0a10;
+  --ink: #ece6ea;
+  --muted: #a39aa8;
+  --string: #d62c38;
+  --string-dim: #5a1c24;
+  --key: #221c29;
+  --key-edge: #3d3346;
+  --pixel: "DotGothic16", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  color-scheme: dark;
+}
+html, body { height: 100%; }
+body {
+  margin: 0;
+  background: var(--ground);
+  color: var(--ink);
+  overflow: hidden;
+  touch-action: none;
+  font-family: var(--pixel);
+}
+#canvas { display: block; outline: none; }
+.screen {
+  position: fixed;
+  inset: 0;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  overflow-y: auto;
+  background: var(--ground);
+  padding-block: max(24px, env(safe-area-inset-top, 0px)) max(24px, env(safe-area-inset-bottom, 0px));
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+.card {
+  width: min(460px, 100%);
+  display: grid;
+  gap: 22px;
+  justify-items: center;
+  text-align: center;
+}
+h1 {
+  margin: 0;
+  font-weight: 400;
+  font-size: clamp(32px, 8vw, 48px);
+  letter-spacing: 0.06em;
+  text-wrap: balance;
+}
+/* the red string, tied in a loop at each end, like the pinky promise */
+.string {
+  position: relative;
+  width: 72%;
+  height: 2px;
+  background: var(--string);
+}
+.string::before, .string::after {
+  content: "";
+  position: absolute;
+  top: -5px;
+  width: 8px;
+  height: 8px;
+  border: 2px solid var(--string);
+  border-radius: 50%;
+}
+.string::before { left: -12px; }
+.string::after { right: -12px; }
+.play {
+  font: inherit;
+  font-size: 20px;
+  letter-spacing: 0.08em;
+  color: var(--ink);
+  background: var(--string);
+  border: 0;
+  border-bottom: 4px solid var(--string-dim);
+  padding: 10px 34px 8px;
+  cursor: pointer;
+}
+.play:hover { filter: brightness(1.12); }
+.play:active { border-bottom-width: 2px; transform: translateY(2px); }
+.play:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
+.controls {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 8px 14px;
+  align-items: center;
+  text-align: left;
+  color: var(--muted);
+  font-size: 15px;
+}
+.keys { display: flex; gap: 4px; justify-content: flex-end; flex-wrap: wrap; }
+kbd {
+  font: inherit;
+  font-size: 13px;
+  color: var(--ink);
+  background: var(--key);
+  border: 1px solid var(--key-edge);
+  border-bottom-width: 3px;
+  padding: 2px 7px 1px;
+  min-width: 1.2em;
+  text-align: center;
+}
+.note { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.6; max-width: 38ch; }
+.loading { display: grid; gap: 14px; justify-items: center; width: min(320px, 100%); }
+.bar { width: 100%; height: 4px; background: var(--string-dim); }
+.bar > div { height: 100%; width: 0%; background: var(--string); transition: width 0.2s linear; }
+.loading p, .problem p { margin: 0; font-size: 15px; color: var(--muted); }
+.problem p { color: var(--ink); line-height: 1.6; max-width: 42ch; }
+@media (prefers-reduced-motion: reduce) { .bar > div { transition: none; } }
+</style>
+</head>
+<body>
+<canvas id="canvas" tabindex="0">Your browser can't show the game (no canvas).</canvas>
+
+<div class="screen" id="start">
+  <div class="card">
+    <h1>Pinky Promise</h1>
+    <div class="string" aria-hidden="true"></div>
+    <button class="play" id="play" type="button">Play</button>
+    <div class="controls" aria-label="Controls">
+      <div class="keys"><kbd>←</kbd><kbd>↑</kbd><kbd>↓</kbd><kbd>→</kbd><kbd>WASD</kbd></div><div>walk</div>
+      <div class="keys"><kbd>Z</kbd><kbd>E</kbd><kbd>Space</kbd></div><div>talk, pick up, open, go on</div>
+      <div class="keys"><kbd>I</kbd></div><div>your bag</div>
+      <div class="keys"><kbd>Esc</kbd></div><div>close</div>
+    </div>
+    <p class="note">Play on a computer with a keyboard, with the sound on. The first load is about 16&nbsp;MB.</p>
+  </div>
+</div>
+
+<div class="screen" id="loading" hidden>
+  <div class="loading">
+    <p id="loading-text">Loading…</p>
+    <div class="bar"><div id="bar"></div></div>
+  </div>
+</div>
+
+<div class="screen problem" id="problem" hidden>
+  <p id="problem-text"></p>
+</div>
+
+<script>
+// The game's engine (index.wasm, about 40 MB) and its data (index.pck) are put online gzip-compressed, as
+// engine.gz.wasm and pack.gz.wasm, so there's less to download (about 17 MB in all). When the game asks
+// for index.wasm or index.pck, fetch the compressed file and unpack it in the browser as it comes in.
+(function () {
+  const PACKED = { 'index.wasm': 'engine.gz.wasm', 'index.pck': 'pack.gz.wasm' };
+  const plainFetch = window.fetch.bind(window);
+  window.fetch = function (input, init) {
+    const url = typeof input === 'string' ? input : (input && input.url) || '';
+    const name = Object.keys(PACKED).find(function (n) { return url === n || url.endsWith('/' + n); });
+    if (!name) {
+      return plainFetch(input, init);
+    }
+    return plainFetch(url.slice(0, url.length - name.length) + PACKED[name], init).then(function (response) {
+      if (!response.ok) {
+        return response;
+      }
+      const unpacked = response.body.pipeThrough(new DecompressionStream('gzip'));
+      const type = name.endsWith('.wasm') ? 'application/wasm' : 'application/octet-stream';
+      return new Response(unpacked, { status: 200, headers: { 'Content-Type': type } });
+    });
+  };
+}());
+</script>
+<script src="index.js"></script>
+<script>
+(function () {
+  const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":false,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":4265504,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
+  const start = document.getElementById('start');
+  const loading = document.getElementById('loading');
+  const loadingText = document.getElementById('loading-text');
+  const bar = document.getElementById('bar');
+  const problem = document.getElementById('problem');
+  const problemText = document.getElementById('problem-text');
+  const canvas = document.getElementById('canvas');
+
+  function showProblem(message) {
+    console.error(message);
+    start.hidden = true;
+    loading.hidden = true;
+    problemText.textContent = message;
+    problem.hidden = false;
+  }
+
+  if (typeof Engine === 'undefined') {
+    showProblem("The game's files didn't load. Reload the page to try again.");
+    return;
+  }
+  if (!('DecompressionStream' in window)) {
+    showProblem('This browser is too old to run the game. Try a recent Chrome, Edge, Firefox or Safari.');
+    return;
+  }
+  const missing = Engine.getMissingFeatures({ threads: false });
+  if (missing.length !== 0) {
+    showProblem('This browser is missing something the game needs: ' + missing.join(', ') + '. Try a recent Chrome, Edge, Firefox or Safari.');
+    return;
+  }
+
+  const engine = new Engine(GODOT_CONFIG);
+  let started = false;
+  document.getElementById('play').addEventListener('click', function () {
+    if (started) {
+      return;
+    }
+    started = true;
+    start.hidden = true;
+    loading.hidden = false;
+    engine.startGame({
+      onProgress: function (current, total) {
+        if (current > 0 && total > 0) {
+          const percent = Math.min(100, Math.round((current / total) * 100));
+          bar.style.width = percent + '%';
+          loadingText.textContent = 'Loading… ' + percent + '%';
+        }
+      },
+    }).then(function () {
+      loading.hidden = true;
+      canvas.focus();
+    }, function (err) {
+      showProblem('The game couldn\'t start: ' + (err && err.message ? err.message : String(err)));
+    });
+  });
+  canvas.addEventListener('pointerdown', function () { canvas.focus(); });
+}());
+</script>
+</body>
+</html>

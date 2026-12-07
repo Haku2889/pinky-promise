@@ -155,7 +155,7 @@ kbd {
 // engine.gz.wasm and pack.gz.wasm, so there's less to download (about 17 MB in all). When the game asks
 // for index.wasm or index.pck, fetch the compressed file and unpack it in the browser as it comes in.
 (function () {
-  const PACKED = { 'index.wasm': 'engine.gz.wasm?v=864f03d8c3', 'index.pck': 'pack.gz.wasm?v=d3541dfb03' };
+  const PACKED = { 'index.wasm': 'engine.gz.wasm?v=864f03d8c3', 'index.pck': 'pack.gz.wasm?v=595ecb93bb' };
   const plainFetch = window.fetch.bind(window);
   window.fetch = function (input, init) {
     const url = typeof input === 'string' ? input : (input && input.url) || '';

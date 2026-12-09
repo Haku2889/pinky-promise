@@ -9,4 +9,4 @@ and the sound on.
 
 ## Credits
 
-Music: "Shop" and "Snowdin Town" from UNDERTALE, and "Chill", by Toby Fox.
+Music: "Shop", "Snowdin Town", "Undertale" and "Good Night" from UNDERTALE, and "Chill", by Toby Fox.
